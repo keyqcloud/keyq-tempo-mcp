@@ -2,7 +2,7 @@
 
 Guidance for Claude Code and developers working in this repo. This is the **MCP (Model Context Protocol) server** that exposes KeyQ Tempo sprint cards, meetings, and team data to Claude Code — the bridge that lets an agent run the sprint workflow (pick a card → work it → comment → move it → email when stuck).
 
-GitHub: `keyqcloud/keyq-tempo-mcp` (**public**) · npm: `@keyqinc/tempo-mcp` · default branch: `main` · current version **1.17.0**
+GitHub: `keyqcloud/keyq-tempo-mcp` (**public**) · npm: `@keyqinc/tempo-mcp` · default branch: `main` · current version **1.20.0**
 
 This is **sprint-mode v1**: a minimal, stateless tool surface over the Tempo API. The earlier bidirectional bridge MVP (session tracking, hooks, listening loops) lives on the `bridge-mvp` branch for archaeology and is **not** what this is.
 
@@ -113,7 +113,9 @@ requires the operator to have connected their Microsoft account) — `tempo_list
 `tempo_send_email`.
 
 **Read helpers** — `tempo_list_meetings` + `tempo_get_meeting` (summaries/action items for
-scrum), `tempo_read_attachment` (text inline, max 64 KB; binary → metadata only).
+scrum), `tempo_get_meeting_transcript` (what was said, in pages; audited by the API and refused for
+customers on the `ask`/`excluded` AI posture and for record-only meetings; the detail endpoint
+leaves the transcript out for a device token on purpose), `tempo_read_attachment` (text inline, max 64 KB; binary → metadata only).
 
 `resolveColumnId()` matches columns by exact name → `display_group` (`up_next`/`in_progress`/`in_review`/`blocked`/`completed`/`other`) → case-insensitive; unknown names throw a 400 listing valid columns.
 
