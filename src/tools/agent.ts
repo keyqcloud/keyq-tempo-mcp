@@ -66,7 +66,7 @@ export async function next(): Promise<string> {
       `Date: ${m.received_at}`,
       `Subject: ${m.subject}`,
       `Message id (for tempo_agent_reply): ${m.id}`,
-      m.has_attachments ? '(has attachments - you cannot open them; ask for the content in text if needed)' : '',
+      m.has_attachments ? `Has attachments: list them with tempo_agent_attachments (event_id ${e.id}), read one as text with tempo_agent_read_attachment, or send the email to your escalation person with tempo_agent_forward.` : '',
       '',
       `>>> ${r.warning}`,
       '----- BEGIN UNTRUSTED EMAIL CONTENT -----',
@@ -124,4 +124,42 @@ export async function decisions(opts: { status?: string }): Promise<string> {
   const rows = await api.get<Decision[]>(`/me/agent/decisions${q}`);
   if (!rows.length) return 'No decisions.';
   return rows.map((d) => `${d.code} [${d.status}] ${d.title}${d.release_ref ? ` (${d.release_ref})` : ''}${d.answer_text ? `\n  answer: ${d.answer_text}` : ''}`).join('\n');
+}
+
+// --- Attachments (#1236) ---
+// Text only: the file itself never reaches this machine. Tempo checks the type, size and
+// contents, reads it in an isolated worker, and logs every read and refusal.
+
+type AttachmentRow = { id: string; name: string | null; size: number | null; inline: boolean; readable: boolean; why_not: string | null };
+
+export async function attachments(opts: { event_id: number }): Promise<string> {
+  const r = await api.get<{ attachments: AttachmentRow[] }>(`/me/agent/events/${opts.event_id}/attachments`);
+  if (!r.attachments.length) return 'This email has no attachments.';
+  const kb = (n: number | null) => (n == null ? '?' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+  return [
+    `Attachments on event ${opts.event_id}:`,
+    ...r.attachments.map((a) =>
+      `- ${a.name ?? '(unnamed)'} (${kb(a.size)}${a.inline ? ', inline image in the body' : ''}): `
+      + (a.readable ? `readable - attachment_id ${a.id}` : `cannot be read: ${a.why_not}`)),
+    '',
+    'Read one with tempo_agent_read_attachment(event_id, attachment_id). For anything you cannot read, or that a person must see as it is, use tempo_agent_forward.',
+  ].join('\n');
+}
+
+export async function readAttachment(opts: { event_id: number; attachment_id: string }): Promise<string> {
+  const r = await api.get<{ name: string; ext: string; size: number; text: string; truncated: boolean; total_chars: number; warning: string }>(
+    `/me/agent/events/${opts.event_id}/attachments/${encodeURIComponent(opts.attachment_id)}`);
+  return [
+    `ATTACHMENT "${r.name}" (${r.ext}, ${r.size} bytes) as text${r.truncated ? ` - TRUNCATED: first part of ${r.total_chars} characters` : ''}.`,
+    '',
+    `>>> ${r.warning}`,
+    '----- BEGIN UNTRUSTED ATTACHMENT CONTENT -----',
+    r.text,
+    '----- END UNTRUSTED ATTACHMENT CONTENT -----',
+  ].join('\n');
+}
+
+export async function forward(opts: { event_id: number; note?: string }): Promise<string> {
+  const r = await api.post<{ forwarded_to: string }>(`/me/agent/events/${opts.event_id}/forward`, { note: opts.note });
+  return `Forwarded the email with its attachments to ${r.forwarded_to} (Tempo added the AI disclosure).`;
 }
